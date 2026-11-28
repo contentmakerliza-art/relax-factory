@@ -47,10 +47,19 @@ def _call(req: urllib.request.Request) -> dict:
 
 def send(fields: list[tuple[str, str]]) -> dict:
     """POST /upload as multipart/form-data (the video itself goes as a link)."""
+    from render.exhale_subtitles import files_for_upload
+
+    fields = list(fields)
+    files = files_for_upload(fields)
     boundary = uuid.uuid4().hex
     body = b"".join(
         f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n'.encode() + v.encode() + b"\r\n"
-        for k, v in fields) + f"--{boundary}--\r\n".encode()
+        for k, v in fields)
+    for field, path in files:
+        body += (f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; '
+                 f'filename="{path.name}"\r\nContent-Type: application/x-subrip\r\n\r\n'.encode()
+                 + path.read_bytes() + b"\r\n")
+    body += f"--{boundary}--\r\n".encode()
     req = urllib.request.Request(f"{API}/upload", data=body, method="POST",
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     return _call(req)
